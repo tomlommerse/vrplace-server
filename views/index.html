@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>vrplace</title>
+		<script src="https://unpkg.com/htmx.org@2.0.4"></script>
+	</head>
+	<body class="bg-slate-800 text-white w-full">
+		<main class="flex justify-center">
+			<div id="grid-container"></div>
+		</main>
+
+		<script>
+			const colorGridCreator = (gameGrid) => {
+				let colorGrid = [[]];
+
+				console.log("Creating color grid from gameGrid...");
+				console.log("GameGrid:", gameGrid);
+
+				gameGrid.forEach((part) => {
+					let upperRow = [];
+					let upperMidRow = [];
+					let bottomMidRow = [];
+					let bottomRow = [];
+					part.forEach((item) => {
+						console.log("Item:", item);
+						let decodedItem = 0n;
+						if (item !== null && item !== undefined && item !== "") {
+							// Base64 decoding and conversion to int64
+							try {
+								// 1. Decode base64 to binary string
+								const binaryString = atob(item);
+								// 2. Convert to byte array
+								const bytes = new Uint8Array(binaryString.length);
+								for (let i = 0; i < binaryString.length; i++) {
+									bytes[i] = binaryString.charCodeAt(i);
+								}
+								// 3. Convert bytes to BigInt (int64)
+								let bigIntValue = 0n;
+								for (let i = 0; i < bytes.length; i++) {
+									bigIntValue = (bigIntValue << 8n) | BigInt(bytes[i]);
+								}
+								// 4. Convert to regular number if safe
+								if (
+									bigIntValue <= Number.MAX_SAFE_INTEGER &&
+									bigIntValue >= Number.MIN_SAFE_INTEGER
+								) {
+									decodedItem = bigIntValue;
+								} else {
+									decodedItem = bigIntValue;
+								}
+							} catch (e) {
+								console.error("Error decoding item:", e);
+								decodedItem = 0; // fallback value
+							}
+						}
+
+						function splitInto4x4Grid(decodedItem) {
+							const grid = [[], [], [], []];
+							for (let row = 0; row < 4; row++) {
+								for (let col = 0; col < 4; col++) {
+									// Calculate the bit position: 4 bits per cell, total 16 cells (0..15)
+									// Start from the highest bits (assuming the first cell is the highest 4 bits)
+									const bitPosition = (row * 4 + col) * 4;
+									// Mask to extract 4 bits
+									const mask = 0b1111n << BigInt(60 - bitPosition);
+									const value =
+										(decodedItem & mask) >> BigInt(60 - bitPosition);
+									grid[row][col] = Number(value);
+								}
+							}
+							return grid;
+						}
+
+						let split = splitInto4x4Grid(decodedItem);
+
+						upperRow.push(...split[0]);
+						upperMidRow.push(...split[1]);
+						bottomMidRow.push(...split[2]);
+						bottomRow.push(...split[3]);
+					});
+					colorGrid.push(upperRow);
+					colorGrid.push(upperMidRow);
+					colorGrid.push(bottomMidRow);
+					colorGrid.push(bottomRow);
+				});
+				return colorGrid;
+			};
+
+			// Create and send synchronous request
+			const xhr = new XMLHttpRequest();
+			xhr.open("GET", "http://localhost:8080/web/pixels", false); // false makes it synchronous
+			xhr.send();
+
+			if (xhr.status === 200) {
+				const data = JSON.parse(xhr.responseText);
+				const gridContainer = document.getElementById("grid-container");
+				let colorGrid = colorGridCreator(data.gameGrid);
+				console.log("ColorGrid:", colorGrid);
+
+				// Create a p tag for each item in gameGrid
+				colorGrid.forEach((item) => {
+					const pTag = document.createElement("p");
+					pTag.textContent = item;
+					pTag.className = "m-2";
+					gridContainer.appendChild(pTag);
+				});
+			} else {
+				document.getElementById("grid-container").textContent =
+					"Error loading data";
+			}
+		</script>
+	</body>
+</html>
